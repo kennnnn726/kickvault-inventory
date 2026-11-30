@@ -1,0 +1,13 @@
+﻿# Environment & secrets
+.env
+
+# Python virtual environment & caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Reflex build artifacts
+.web/
+.states/
+reflex.lock/
