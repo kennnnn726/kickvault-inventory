@@ -3,6 +3,7 @@ from inventory_app.state.auth_state import AuthState
 from inventory_app.state.cart_state import CartState
 from inventory_app.state.schemas import (
     CartItemDTO,
+    PAYMENT_METHODS,
     ProductDTO,
     SHOE_CATEGORIES,
     SizeOptionDTO,
@@ -37,7 +38,6 @@ def _order_status_badge(status: str) -> rx.Component:
 
 def _nike_header() -> rx.Component:
     return rx.vstack(
-        # 1. Thin Top Utility Bar (Nike-style)
         rx.box(
             rx.hstack(
                 rx.hstack(
@@ -124,10 +124,8 @@ def _nike_header() -> rx.Component:
             padding="0.4rem 2rem",
             background=_utility_bg(),
         ),
-        # 2. Main Navigation Bar (Nike-style)
         rx.box(
             rx.hstack(
-                # Left Brand Mark (Official KICKVAULT Logo)
                 rx.hstack(
                     rx.image(
                         src="/kickvault_logo.jpg",
@@ -145,7 +143,6 @@ def _nike_header() -> rx.Component:
                     cursor="pointer",
                     on_click=lambda: CartState.set_selected_category("All"),
                 ),
-                # Center Category Links
                 rx.hstack(
                     rx.foreach(
                         SHOE_CATEGORIES,
@@ -168,7 +165,6 @@ def _nike_header() -> rx.Component:
                     align="center",
                     display=rx.breakpoints(initial="none", md="flex"),
                 ),
-                # Right Search + Bag + Theme Toggle
                 rx.hstack(
                     rx.input(
                         rx.input.slot(rx.icon("search", size=15, color="var(--gray-10)")),
@@ -216,7 +212,6 @@ def _nike_header() -> rx.Component:
             background=rx.color_mode_cond(light="#FFFFFF", dark="#0B0C0E"),
             border_bottom="1px solid var(--gray-a3)",
         ),
-        # 3. Subtle Announcement Strip
         rx.center(
             rx.text(
                 "Authentic Sneakers · Real-Time US Size Inventory · Nationwide Delivery",
@@ -324,7 +319,7 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
 
 
 def _nike_size_tile(opt: SizeOptionDTO) -> rx.Component:
-    is_selected = CartState.selected_size == opt.size
+    is_selected = CartState.selected_sizes.contains(opt.size)
     return rx.button(
         rx.text(
             opt.size,
@@ -368,7 +363,6 @@ def _nike_product_detail_view() -> rx.Component:
             on_click=CartState.close_product_detail,
         ),
         rx.flex(
-            # Left 60%: Large Studio Image Showcase
             rx.box(
                 rx.cond(
                     CartState.selected_product.image_url != "",
@@ -402,7 +396,6 @@ def _nike_product_detail_view() -> rx.Component:
                 padding="2rem",
                 overflow="hidden",
             ),
-            # Right 40%: Product Info + Select Size Grid + Add to Bag
             rx.vstack(
                 rx.vstack(
                     rx.heading(
@@ -439,8 +432,8 @@ def _nike_product_detail_view() -> rx.Component:
                         rx.text("Select Size", size="3", weight="bold"),
                         rx.text(
                             rx.cond(
-                                CartState.selected_size != "",
-                                f"Selected: {CartState.selected_size}",
+                                CartState.selected_sizes.length() > 0,
+                                f"Selected ({CartState.selected_sizes.length()})",
                                 f"{CartState.selected_product.stock_quantity} pairs in stock",
                             ),
                             size="2",
@@ -558,7 +551,22 @@ def _bag_item_row(item: CartItemDTO) -> rx.Component:
 def _bag_modal() -> rx.Component:
     return rx.dialog.root(
         rx.dialog.content(
-            rx.dialog.title("Bag"),
+            rx.hstack(
+                rx.dialog.title("Bag", margin="0"),
+                rx.button(
+                    rx.icon("arrow-left", size=14),
+                    "Back",
+                    variant="ghost",
+                    color_scheme="gray",
+                    size="1",
+                    cursor="pointer",
+                    on_click=lambda: CartState.set_bag_open(False),
+                ),
+                justify="between",
+                align="center",
+                width="100%",
+                margin_bottom="0.75rem",
+            ),
             rx.vstack(
                 rx.cond(
                     CartState.cart_item_count == 0,
@@ -578,19 +586,70 @@ def _bag_modal() -> rx.Component:
                         spacing="0",
                     ),
                 ),
+                rx.cond(
+                    CartState.cart_item_count > 0,
+                    rx.box(
+                        rx.vstack(
+                            rx.hstack(
+                                rx.text("Choose Payment Method", size="2", weight="bold"),
+                                rx.badge("Required · Demo", color_scheme="amber", variant="soft", size="1"),
+                                justify="between",
+                                align="center",
+                                width="100%",
+                            ),
+                            rx.grid(
+                                rx.foreach(
+                                    PAYMENT_METHODS,
+                                    lambda method: rx.button(
+                                        method,
+                                        size="2",
+                                        width="100%",
+                                        cursor="pointer",
+                                        variant=rx.cond(
+                                            CartState.selected_payment_method == method,
+                                            "solid",
+                                            "outline",
+                                        ),
+                                        background=rx.cond(
+                                            CartState.selected_payment_method == method,
+                                            "#111214",
+                                            "transparent",
+                                        ),
+                                        color=rx.cond(
+                                            CartState.selected_payment_method == method,
+                                            "#FFFFFF",
+                                            "var(--gray-12)",
+                                        ),
+                                        on_click=lambda: CartState.set_selected_payment_method(method),
+                                    ),
+                                ),
+                                columns="2",
+                                spacing="2",
+                                width="100%",
+                            ),
+                            spacing="2",
+                            width="100%",
+                        ),
+                        padding="0.85rem",
+                        border_radius="10px",
+                        background="var(--gray-a2)",
+                        border="1px solid var(--gray-a4)",
+                        width="100%",
+                    ),
+                ),
                 rx.hstack(
                     rx.text("Total", size="3", weight="bold"),
                     rx.text(CartState.cart_total_display, size="5", weight="bold", font_family="'JetBrains Mono', monospace"),
                     justify="between",
                     align="center",
                     width="100%",
-                    padding_top="0.5rem",
+                    padding_top="0.25rem",
                 ),
                 rx.button(
-                    rx.cond(AuthState.is_authenticated, "Member Checkout", "Sign In to Checkout"),
+                    CartState.checkout_button_label,
                     rx.icon("arrow-right", size=15),
                     on_click=CartState.checkout,
-                    disabled=CartState.cart_item_count == 0,
+                    disabled=CartState.cannot_checkout,
                     background="#111214",
                     color="#FFFFFF",
                     radius="full",
@@ -645,7 +704,7 @@ def _orders_modal() -> rx.Component:
                                 ),
                                 rx.text(o.summary, size="2", color="var(--gray-11)"),
                                 rx.hstack(
-                                    rx.text(o.created_at, size="1", color="var(--gray-9)", font_family="'JetBrains Mono', monospace"),
+                                    rx.text(f"{o.created_at} · {o.payment_method}", size="1", color="var(--gray-9)", font_family="'JetBrains Mono', monospace"),
                                     rx.text(
                                         o.total_display,
                                         size="2",

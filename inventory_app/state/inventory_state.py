@@ -274,6 +274,7 @@ class InventoryState(AuthState):
                         item_count=order.item_count,
                         summary=summary or "No items",
                         status=getattr(order, "status", "Pending") or "Pending",
+                        payment_method=getattr(order, "payment_method", "Cash on Delivery") or "Cash on Delivery",
                         created_at=order.created_at.strftime("%b %d, %H:%M"),
                     )
                 )

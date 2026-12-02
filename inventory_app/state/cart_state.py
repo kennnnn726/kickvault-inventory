@@ -25,11 +25,15 @@ class CartState(AuthState):
     selected_category: str = "All"
     selected_size_filter: str = "All"
     last_order_confirmation: str = ""
+    confirmation_seq: int = 0
+    confirmation_user_id: Optional[int] = None
+    active_cart_user_id: Optional[int] = None
     is_store_polling: bool = False
 
-    # Nike-style split-screen product detail view & drawers
     selected_product_id: Optional[int] = None
     selected_size: str = ""
+    selected_sizes: list[str] = []
+    selected_payment_method: str = ""
     bag_open: bool = False
     orders_open: bool = False
 
@@ -51,6 +55,31 @@ class CartState(AuthState):
     def set_orders_open(self, val: bool) -> None:
         self.orders_open = val
 
+    def set_selected_payment_method(self, method: str) -> None:
+        self.selected_payment_method = method
+
+    def _sync_session_owner(self) -> None:
+        if self.active_cart_user_id is not None and self.current_user_id != self.active_cart_user_id:
+            self.cart_quantities = {}
+            self.selected_payment_method = ""
+            self.customer_orders = []
+            self.last_order_confirmation = ""
+            self.confirmation_user_id = None
+            self.bag_open = False
+            self.orders_open = False
+        if self.confirmation_user_id is not None and self.current_user_id != self.confirmation_user_id:
+            self.last_order_confirmation = ""
+            self.confirmation_user_id = None
+        self.active_cart_user_id = self.current_user_id
+
+    @rx.event(background=True)
+    async def auto_clear_confirmation(self, seq: int):
+        await asyncio.sleep(10)
+        async with self:
+            if self.confirmation_seq == seq:
+                self.last_order_confirmation = ""
+                self.confirmation_user_id = None
+
     def open_orders_modal(self):
         if not self.is_authenticated:
             self.auth_mode = "login"
@@ -58,19 +87,29 @@ class CartState(AuthState):
                 rx.toast.info("Sign in to view your order history."),
                 rx.redirect("/login"),
             ]
+        self._sync_session_owner()
         self._fetch_customer_orders()
         self.orders_open = True
 
     def open_product_detail(self, product_id: int) -> None:
         self.selected_product_id = product_id
-        self.selected_size = self.selected_size_filter if self.selected_size_filter != "All" else ""
+        initial = self.selected_size_filter if self.selected_size_filter != "All" else ""
+        self.selected_size = initial
+        self.selected_sizes = [initial] if initial else []
 
     def close_product_detail(self) -> None:
         self.selected_product_id = None
         self.selected_size = ""
+        self.selected_sizes = []
 
     def select_size(self, size: str) -> None:
-        self.selected_size = size
+        updated = list(self.selected_sizes)
+        if size in updated:
+            updated.remove(size)
+        else:
+            updated.append(size)
+        self.selected_sizes = updated
+        self.selected_size = updated[-1] if updated else ""
 
     def _fetch_store_products(self) -> None:
         with rx.session() as session:
@@ -136,13 +175,14 @@ class CartState(AuthState):
                         item_count=order.item_count,
                         summary=summary or "No items",
                         status=getattr(order, "status", "Pending") or "Pending",
+                        payment_method=getattr(order, "payment_method", "Cash on Delivery") or "Cash on Delivery",
                         created_at=order.created_at.strftime("%b %d, %H:%M"),
                     )
                 )
             self.customer_orders = orders
 
     def load_storefront(self):
-        # Public storefront: guests and signed-in users can browse freely
+        self._sync_session_owner()
         self._fetch_store_products()
         if self.is_authenticated:
             self._fetch_customer_orders()
@@ -162,6 +202,7 @@ class CartState(AuthState):
             while True:
                 await asyncio.sleep(2.5)
                 async with self:
+                    self._sync_session_owner()
                     self._fetch_store_products()
                     if self.is_authenticated:
                         self._fetch_customer_orders()
@@ -239,12 +280,53 @@ class CartState(AuthState):
     def cart_item_count(self) -> int:
         return sum(self.cart_quantities.values())
 
+    @rx.var
+    def cannot_checkout(self) -> bool:
+        if self.cart_item_count == 0:
+            return True
+        if self.is_authenticated and not self.selected_payment_method:
+            return True
+        return False
+
+    @rx.var
+    def checkout_button_label(self) -> str:
+        if not self.is_authenticated:
+            return "Sign In to Checkout"
+        if not self.selected_payment_method:
+            return "Select a Payment Method"
+        return f"Place Order · {self.selected_payment_method}"
+
     def add_selected_to_bag(self):
         if not self.selected_product_id:
             return
-        if not self.selected_size:
-            return rx.toast.warning("Please select a US size first.")
-        return self._add_to_bag(self.selected_product_id, self.selected_size, open_bag=True)
+        chosen = list(self.selected_sizes) if self.selected_sizes else ([self.selected_size] if self.selected_size else [])
+        if not chosen:
+            return rx.toast.warning("Please select at least one US size first.")
+
+        self._fetch_store_products()
+        product = next((p for p in self.store_products if p.id == self.selected_product_id), None)
+        if not product:
+            return rx.toast.error("This sneaker is no longer available.")
+
+        updated = dict(self.cart_quantities)
+        added_names: list[str] = []
+        for sz in chosen:
+            size_obj = next((s for s in product.sizes if s.size == sz), None)
+            avail = size_obj.qty if size_obj else 0
+            key = f"{self.selected_product_id}|{sz}"
+            current_qty = updated.get(key, 0)
+            if current_qty + 1 > avail:
+                return rx.toast.warning(
+                    f"Only {avail} pair(s) available in {sz} for '{product.name}'."
+                )
+            updated[key] = current_qty + 1
+            added_names.append(sz)
+
+        self.cart_quantities = updated
+        self.last_order_confirmation = ""
+        self.bag_open = True
+        sizes_label = ", ".join(added_names)
+        return rx.toast.success(f"Added {product.name} ({sizes_label}) to Bag.")
 
     def increment_bag_item(self, cart_key: str):
         if "|" not in cart_key:
@@ -302,6 +384,10 @@ class CartState(AuthState):
         if not self.cart_quantities:
             return rx.toast.error("Your bag is empty.")
 
+        if not self.selected_payment_method:
+            return rx.toast.warning("Please select a payment method before checking out.")
+
+        chosen_method = self.selected_payment_method
         parsed_entries: list[tuple[int, str, int]] = []
         for key, qty in self.cart_quantities.items():
             if qty > 0 and "|" in key:
@@ -348,6 +434,7 @@ class CartState(AuthState):
                 total_amount=round(total_amount, 2),
                 item_count=total_items,
                 status="Pending",
+                payment_method=chosen_method,
             )
             session.add(order)
             session.flush()
@@ -376,11 +463,18 @@ class CartState(AuthState):
             order_id = order.id
 
         self.cart_quantities = {}
+        self.selected_payment_method = ""
         self.bag_open = False
         self.selected_product_id = None
         self._fetch_store_products()
         self._fetch_customer_orders()
+        self.confirmation_seq += 1
+        self.confirmation_user_id = self.current_user_id
+        self.active_cart_user_id = self.current_user_id
         self.last_order_confirmation = (
-            f"Order #{order_id} confirmed (Pending)! Total: ₱{total_amount:,.2f} ({total_items} pair/s)."
+            f"Order #{order_id} confirmed via {chosen_method}! Total: ₱{total_amount:,.2f} ({total_items} pair/s)."
         )
-        return rx.toast.success(self.last_order_confirmation)
+        return [
+            rx.toast.success(self.last_order_confirmation),
+            CartState.auto_clear_confirmation(self.confirmation_seq),
+        ]

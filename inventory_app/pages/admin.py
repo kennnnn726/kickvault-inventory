@@ -708,6 +708,7 @@ def _order_table_row(order: OrderLogDTO) -> rx.Component:
                 font_family="'JetBrains Mono', monospace",
             )
         ),
+        rx.table.cell(rx.badge(order.payment_method, variant="outline", color_scheme="gray", size="1")),
         rx.table.cell(_order_status_badge(order.status)),
         rx.table.cell(
             rx.select(
@@ -770,6 +771,7 @@ def _orders_view() -> rx.Component:
                             rx.table.column_header_cell("Customer"),
                             rx.table.column_header_cell("Sneakers & US Sizes"),
                             rx.table.column_header_cell("Total"),
+                            rx.table.column_header_cell("Payment"),
                             rx.table.column_header_cell("Status"),
                             rx.table.column_header_cell("Update Status"),
                             rx.table.column_header_cell("Timestamp"),

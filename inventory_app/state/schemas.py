@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 US_SIZES = ["US 7", "US 8", "US 9", "US 10", "US 11", "US 12"]
 SHOE_CATEGORIES = ["All", "Basketball", "Running", "Lifestyle", "Classics"]
+PAYMENT_METHODS = ["Cash on Delivery", "GCash", "Maya", "Card"]
 LOW_STOCK_THRESHOLD = 5
 OVERSTOCK_THRESHOLD = 50
 
@@ -82,4 +83,5 @@ class OrderLogDTO(BaseModel):
     item_count: int
     summary: str
     status: str
+    payment_method: str = "Cash on Delivery"
     created_at: str

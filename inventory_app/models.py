@@ -44,6 +44,7 @@ class Order(SQLModel, table=True):
     total_amount: float = Field(default=0.0, nullable=False)
     item_count: int = Field(default=0, nullable=False)
     status: str = Field(default="Pending", nullable=False)
+    payment_method: str = Field(default="Cash on Delivery", nullable=False)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
