@@ -2,7 +2,9 @@
 import csv
 import io
 import json
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 import reflex as rx
 from pydantic import BaseModel
@@ -75,6 +77,25 @@ class InventoryState(AuthState):
 
     def set_selected_order_status(self, val: str) -> None:
         self.selected_order_status = val
+
+    def clear_form_image(self) -> None:
+        self.form_image_url = ""
+
+    async def handle_image_upload(self, files: list[rx.UploadFile]):
+        if not files:
+            return
+        file = files[0]
+        upload_data = await file.read()
+        ext = Path(file.filename or "sneaker.png").suffix.lower() or ".png"
+        unique_name = f"sneaker_{uuid.uuid4().hex[:12]}{ext}"
+
+        upload_dir = rx.get_upload_dir()
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        outfile = upload_dir / unique_name
+        outfile.write_bytes(upload_data)
+
+        self.form_image_url = f"http://localhost:8000/_upload/{unique_name}"
+        return rx.toast.success("Sneaker photo uploaded.")
 
     @rx.var
     def is_editing(self) -> bool:
@@ -158,7 +179,7 @@ class InventoryState(AuthState):
         totals: dict[str, float] = {}
         for p in self.products:
             if not p.is_archived:
-                val = p.price * max(p.stock_quantity, 1)
+                val = p.price * p.stock_quantity
                 totals[p.category] = totals.get(p.category, 0.0) + val
         grand = sum(totals.values()) or 1.0
         sorted_cats = sorted(totals.items(), key=lambda x: x[1], reverse=True)[:5]
@@ -260,9 +281,9 @@ class InventoryState(AuthState):
 
     def load_admin_dashboard(self):
         if not self.is_authenticated:
-            return rx.redirect("/")
+            return rx.redirect("/login")
         if self.current_role != "admin":
-            return rx.redirect("/store")
+            return rx.redirect("/")
         self._fetch_admin_data()
         if not self.is_polling:
             return InventoryState.poll_admin_updates
@@ -548,3 +569,5 @@ class InventoryState(AuthState):
 
         self._fetch_admin_data()
         return rx.toast.info(f"'{name}' {action}.")
+
+

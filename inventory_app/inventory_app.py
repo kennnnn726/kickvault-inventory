@@ -24,8 +24,14 @@ app = rx.App(
 )
 
 app.add_page(
-    login_page,
+    storefront_page,
     route="/",
+    title="KICKVAULT · Official Sneaker Store",
+    on_load=CartState.load_storefront,
+)
+app.add_page(
+    login_page,
+    route="/login",
     title="Sign In · KICKVAULT",
     on_load=AuthState.redirect_if_authenticated,
 )
@@ -34,10 +40,4 @@ app.add_page(
     route="/admin",
     title="Admin · KICKVAULT",
     on_load=InventoryState.load_admin_dashboard,
-)
-app.add_page(
-    storefront_page,
-    route="/store",
-    title="KICKVAULT · Sneaker Store",
-    on_load=CartState.load_storefront,
 )

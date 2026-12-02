@@ -30,12 +30,80 @@ def product_modal() -> rx.Component:
                 letter_spacing="-0.02em",
             ),
             rx.dialog.description(
-                "Set sneaker details and pair quantities per US size.",
+                "Upload a sneaker photo and set pair quantities per US size.",
                 size="2",
                 color="var(--gray-10)",
                 margin_bottom="1rem",
             ),
             rx.vstack(
+                # Direct Image Upload Zone
+                rx.vstack(
+                    rx.text("Sneaker Photo", size="1", weight="medium", color="var(--gray-11)"),
+                    rx.cond(
+                        InventoryState.form_image_url != "",
+                        rx.hstack(
+                            rx.image(
+                                src=InventoryState.form_image_url,
+                                width="72px",
+                                height="72px",
+                                object_fit="cover",
+                                border_radius="10px",
+                                border="1px solid var(--gray-a4)",
+                            ),
+                            rx.vstack(
+                                rx.text("Photo ready", size="2", weight="medium"),
+                                rx.button(
+                                    rx.icon("trash-2", size=12),
+                                    "Remove photo",
+                                    size="1",
+                                    variant="soft",
+                                    color_scheme="red",
+                                    cursor="pointer",
+                                    on_click=InventoryState.clear_form_image,
+                                ),
+                                spacing="1",
+                                align="start",
+                            ),
+                            spacing="3",
+                            align="center",
+                            padding="0.65rem",
+                            border_radius="10px",
+                            background="var(--gray-a2)",
+                            border="1px solid var(--gray-a4)",
+                            width="100%",
+                        ),
+                        rx.upload(
+                            rx.center(
+                                rx.vstack(
+                                    rx.icon("upload", size=20, color="var(--gray-9)"),
+                                    rx.text("Click or drop sneaker image here", size="2", weight="medium"),
+                                    rx.text("PNG, JPG, or WEBP", size="1", color="var(--gray-9)"),
+                                    align="center",
+                                    spacing="1",
+                                ),
+                                padding="1.25rem",
+                                width="100%",
+                            ),
+                            id="sneaker_image_upload",
+                            accept={
+                                "image/png": [".png"],
+                                "image/jpeg": [".jpg", ".jpeg"],
+                                "image/webp": [".webp"],
+                            },
+                            max_files=1,
+                            on_drop=InventoryState.handle_image_upload(
+                                rx.upload_files(upload_id="sneaker_image_upload")
+                            ),
+                            border="1px dashed var(--gray-a6)",
+                            border_radius="10px",
+                            background="var(--gray-a2)",
+                            width="100%",
+                            cursor="pointer",
+                        ),
+                    ),
+                    spacing="1",
+                    width="100%",
+                ),
                 rx.hstack(
                     rx.vstack(
                         rx.text("Brand", size="1", weight="medium", color="var(--gray-11)"),
@@ -99,17 +167,6 @@ def product_modal() -> rx.Component:
                         width="45%",
                     ),
                     spacing="3",
-                    width="100%",
-                ),
-                rx.vstack(
-                    rx.text("Image URL (Optional)", size="1", weight="medium", color="var(--gray-11)"),
-                    rx.input(
-                        placeholder="https://... (paste sneaker photo link)",
-                        value=InventoryState.form_image_url,
-                        on_change=InventoryState.set_form_image_url,
-                        width="100%",
-                    ),
-                    spacing="1",
                     width="100%",
                 ),
                 rx.vstack(

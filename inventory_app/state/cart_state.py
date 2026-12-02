@@ -23,11 +23,11 @@ class CartState(AuthState):
     cart_quantities: dict[str, int] = {}
     search_query: str = ""
     selected_category: str = "All"
+    selected_size_filter: str = "All"
     last_order_confirmation: str = ""
     is_store_polling: bool = False
 
-    # Nike-style modals
-    detail_open: bool = False
+    # Nike-style split-screen product detail view & drawers
     selected_product_id: Optional[int] = None
     selected_size: str = ""
     bag_open: bool = False
@@ -35,12 +35,15 @@ class CartState(AuthState):
 
     def set_search_query(self, val: str) -> None:
         self.search_query = val
+        if val.strip() != "":
+            self.selected_product_id = None
 
     def set_selected_category(self, cat: str) -> None:
         self.selected_category = cat
+        self.selected_product_id = None
 
-    def set_detail_open(self, val: bool) -> None:
-        self.detail_open = val
+    def set_selected_size_filter(self, size: str) -> None:
+        self.selected_size_filter = size
 
     def set_bag_open(self, val: bool) -> None:
         self.bag_open = val
@@ -48,10 +51,23 @@ class CartState(AuthState):
     def set_orders_open(self, val: bool) -> None:
         self.orders_open = val
 
+    def open_orders_modal(self):
+        if not self.is_authenticated:
+            self.auth_mode = "login"
+            return [
+                rx.toast.info("Sign in to view your order history."),
+                rx.redirect("/login"),
+            ]
+        self._fetch_customer_orders()
+        self.orders_open = True
+
     def open_product_detail(self, product_id: int) -> None:
         self.selected_product_id = product_id
+        self.selected_size = self.selected_size_filter if self.selected_size_filter != "All" else ""
+
+    def close_product_detail(self) -> None:
+        self.selected_product_id = None
         self.selected_size = ""
-        self.detail_open = True
 
     def select_size(self, size: str) -> None:
         self.selected_size = size
@@ -91,7 +107,7 @@ class CartState(AuthState):
             self.store_products = dtos
 
     def _fetch_customer_orders(self) -> None:
-        if not self.current_user_id:
+        if not self.is_authenticated or not self.current_user_id:
             self.customer_orders = []
             return
 
@@ -126,12 +142,12 @@ class CartState(AuthState):
             self.customer_orders = orders
 
     def load_storefront(self):
-        if not self.is_authenticated:
-            return rx.redirect("/")
-        if self.current_role == "admin":
-            return rx.redirect("/admin")
+        # Public storefront: guests and signed-in users can browse freely
         self._fetch_store_products()
-        self._fetch_customer_orders()
+        if self.is_authenticated:
+            self._fetch_customer_orders()
+        else:
+            self.customer_orders = []
         if not self.is_store_polling:
             return CartState.poll_store_updates
 
@@ -146,11 +162,9 @@ class CartState(AuthState):
             while True:
                 await asyncio.sleep(2.5)
                 async with self:
-                    if not self.is_authenticated or self.current_role == "admin":
-                        self.is_store_polling = False
-                        break
                     self._fetch_store_products()
-                    self._fetch_customer_orders()
+                    if self.is_authenticated:
+                        self._fetch_customer_orders()
         except Exception:
             async with self:
                 self.is_store_polling = False
@@ -166,6 +180,12 @@ class CartState(AuthState):
         items = self.store_products
         if self.selected_category != "All":
             items = [p for p in items if p.category.lower() == self.selected_category.lower()]
+        if self.selected_size_filter != "All":
+            items = [
+                p
+                for p in items
+                if any(s.size == self.selected_size_filter and s.available for s in p.sizes)
+            ]
         q = self.search_query.strip().lower()
         if not q:
             return items
@@ -224,15 +244,15 @@ class CartState(AuthState):
             return
         if not self.selected_size:
             return rx.toast.warning("Please select a US size first.")
-        return self._add_to_bag(self.selected_product_id, self.selected_size, close_detail=True)
+        return self._add_to_bag(self.selected_product_id, self.selected_size, open_bag=True)
 
     def increment_bag_item(self, cart_key: str):
         if "|" not in cart_key:
             return
         pid_str, size = cart_key.split("|", 1)
-        return self._add_to_bag(int(pid_str), size, close_detail=False)
+        return self._add_to_bag(int(pid_str), size, open_bag=False)
 
-    def _add_to_bag(self, product_id: int, size: str, close_detail: bool):
+    def _add_to_bag(self, product_id: int, size: str, open_bag: bool):
         self._fetch_store_products()
         product = next((p for p in self.store_products if p.id == product_id), None)
         if not product:
@@ -252,8 +272,7 @@ class CartState(AuthState):
         updated[key] = current_qty + 1
         self.cart_quantities = updated
         self.last_order_confirmation = ""
-        if close_detail:
-            self.detail_open = False
+        if open_bag:
             self.bag_open = True
         return rx.toast.success(f"Added {product.name} ({size}) to Bag.")
 
@@ -272,6 +291,14 @@ class CartState(AuthState):
         self.cart_quantities = updated
 
     def checkout(self):
+        if not self.is_authenticated:
+            self.bag_open = False
+            self.auth_mode = "login"
+            return [
+                rx.toast.info("Please sign in to complete your checkout."),
+                rx.redirect("/login"),
+            ]
+
         if not self.cart_quantities:
             return rx.toast.error("Your bag is empty.")
 
@@ -350,6 +377,7 @@ class CartState(AuthState):
 
         self.cart_quantities = {}
         self.bag_open = False
+        self.selected_product_id = None
         self._fetch_store_products()
         self._fetch_customer_orders()
         self.last_order_confirmation = (

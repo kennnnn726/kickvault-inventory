@@ -59,17 +59,18 @@ def _sidebar() -> rx.Component:
     return rx.box(
         rx.vstack(
             rx.hstack(
-                rx.center(
-                    rx.icon("footprints", size=18, color="#111111"),
-                    width="32px",
-                    height="32px",
-                    border_radius="8px",
-                    background="#C8EE44",
+                rx.image(
+                    src="/kickvault_logo.jpg",
+                    height="42px",
+                    width="42px",
+                    object_fit="contain",
+                    filter="invert(1)",
+                    style={"mixBlendMode": "screen"},
                 ),
                 rx.text("KICKVAULT", size="4", weight="bold", color="#FFFFFF", letter_spacing="0.06em"),
-                spacing="3",
+                spacing="2",
                 align="center",
-                padding="0.5rem 0.5rem 1.25rem 0.5rem",
+                padding="0.5rem 0.5rem 1.25rem 0.25rem",
             ),
             rx.vstack(
                 rx.text("DISCOVER", size="1", weight="medium", color="#5F6368", letter_spacing="0.08em", padding_left="0.75rem"),
