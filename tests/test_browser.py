@@ -78,6 +78,9 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         nav("Sneakers")
         admin.get_by_role("button", name="Add Sneaker").click()
         modal = admin.get_by_role("dialog")
+        modal.get_by_role("button", name="Back", exact=True).click()
+        expect(modal).to_be_hidden()
+        admin.get_by_role("button", name="Add Sneaker").click()
         name = f"Live Runner {uuid4().hex[:8]}"
         modal.get_by_placeholder("e.g., Air Jordan 1 Retro High OG").fill(name)
         modal.get_by_placeholder("8995.00").fill("125.10")
@@ -89,6 +92,8 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         image = modal.locator('img[src*="/_upload/sneaker_"]')
         expect(image).to_be_visible()
         assert image.evaluate("(img) => img.complete && img.naturalWidth > 0")
+        expect(image).to_have_css("height", "64px")
+        expect(image).to_have_css("object-fit", "contain")
         modal.locator('input[type="number"]').nth(3).fill("3")
         modal.get_by_role("button", name="Save Sneaker").click()
         row = admin.get_by_role("row").filter(has_text=name)
@@ -112,12 +117,17 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         expect(featured).to_have_attribute("aria-pressed", "true")
 
         product = shopper.get_by_role("button", name=name, exact=True)
+        photo = shopper.get_by_role("img", name=name, exact=True)
+        expect(photo).to_have_css("object-fit", "contain")
+        assert photo.bounding_box()["height"] <= 224
         shopper.emulate_media(reduced_motion="reduce")
         product.focus()
         product.press("Enter")
         detail = shopper.locator(".kv-detail-view")
         expect(detail.get_by_role("heading", name=name)).to_be_visible()
         expect(detail).to_have_css("animation-name", "none")
+        detail_photo = detail.get_by_role("img", name=name, exact=True)
+        assert detail_photo.bounding_box()["height"] <= 352
         size = detail.get_by_role("button", name="US 9", exact=True)
         expect(size).to_have_attribute("aria-pressed", "false")
         size.click()

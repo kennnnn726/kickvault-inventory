@@ -21,13 +21,28 @@ def _size_input(label: str, value, on_change) -> rx.Component:
 def product_modal() -> rx.Component:
     return rx.dialog.root(
         rx.dialog.content(
-            rx.dialog.title(
-                rx.cond(
-                    InventoryState.is_editing,
-                    "Edit Sneaker",
-                    "Add Sneaker to KICKVAULT",
+            rx.hstack(
+                rx.button(
+                    rx.icon("arrow-left", size=16),
+                    "Back",
+                    variant="ghost",
+                    color_scheme="gray",
+                    size="2",
+                    flex_shrink="0",
+                    on_click=InventoryState.close_modal,
                 ),
-                letter_spacing="-0.02em",
+                rx.dialog.title(
+                    rx.cond(
+                        InventoryState.is_editing,
+                        "Edit Sneaker",
+                        "Add Sneaker to KICKVAULT",
+                    ),
+                    margin="0",
+                    letter_spacing="-0.02em",
+                ),
+                align="center",
+                spacing="3",
+                margin_bottom="0.5rem",
             ),
             rx.dialog.description(
                 "Upload a sneaker photo and set pair quantities per US size.",
@@ -44,9 +59,11 @@ def product_modal() -> rx.Component:
                         rx.hstack(
                             rx.image(
                                 src=InventoryState.form_image_url,
-                                width="72px",
-                                height="72px",
-                                object_fit="cover",
+                                alt="Uploaded sneaker photo",
+                                width="64px",
+                                height="64px",
+                                flex_shrink="0",
+                                object_fit="contain",
                                 border_radius="10px",
                                 border="1px solid var(--gray-a4)",
                             ),

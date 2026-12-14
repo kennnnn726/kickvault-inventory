@@ -249,7 +249,7 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                         inset="0",
                         width="100%",
                         height="100%",
-                        object_fit="cover",
+                        object_fit="contain",
                     ),
                     rx.center(
                         rx.vstack(
@@ -297,7 +297,7 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                 ),
                 position="relative",
                 width="100%",
-                aspect_ratio=rx.breakpoints(initial="4 / 3", sm="1 / 1"),
+                height="clamp(10rem, 22vw, 14rem)",
                 background=_tile_bg(),
                 overflow="hidden",
             ),
@@ -384,7 +384,7 @@ def _nike_product_detail_view() -> rx.Component:
                         src=CartState.selected_product.image_url,
                         alt=CartState.selected_product.name,
                         width="100%",
-                        height=rx.breakpoints(initial="340px", lg="560px"),
+                        height="clamp(12rem, 30vw, 22rem)",
                         object_fit="contain",
                     ),
                     rx.center(
@@ -402,13 +402,13 @@ def _nike_product_detail_view() -> rx.Component:
                             spacing="2",
                         ),
                         width="100%",
-                        height=rx.breakpoints(initial="340px", lg="560px"),
+                        height="clamp(12rem, 30vw, 22rem)",
                     ),
                 ),
                 width=rx.breakpoints(initial="100%", lg="60%"),
                 border_radius="10px",
                 background=_tile_bg(),
-                padding="2rem",
+                padding=rx.breakpoints(initial="0.75rem", sm="1.25rem"),
                 overflow="hidden",
             ),
             rx.vstack(
