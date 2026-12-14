@@ -147,29 +147,21 @@ def _nike_header() -> rx.Component:
                 rx.hstack(
                     rx.foreach(
                         SHOE_CATEGORIES,
-                        lambda cat: rx.text(
-                            rx.cond(cat == "All", "New & Featured", cat),
-                            size="2",
-                            weight="medium",
-                            color=rx.cond(CartState.selected_category == cat, "var(--gray-12)", "var(--gray-11)"),
-                            border_bottom=rx.cond(
-                                CartState.selected_category == cat,
-                                "2px solid var(--gray-12)",
-                                "2px solid transparent",
-                            ),
-                            padding_y="0.35rem",
-                            cursor="pointer",
-                            on_click=lambda: CartState.set_selected_category(cat),
+                        lambda category: rx.el.button(
+                            rx.cond(category == "All", "New & Featured", category),
+                            type="button",
+                            class_name="kv-category-button",
+                            aria_pressed=CartState.selected_category == category,
+                            on_click=lambda: CartState.set_selected_category(category),
                         ),
                     ),
-                    spacing="6",
+                    role="group",
+                    aria_label="Sneaker categories",
+                    gap=rx.breakpoints(initial="0 0.9rem", lg="1.5rem"),
+                    wrap=rx.breakpoints(initial="wrap", lg="nowrap"),
+                    width=rx.breakpoints(initial="100%", lg="auto"),
+                    order=rx.breakpoints(initial="1", lg="0"),
                     align="center",
-                    display=rx.breakpoints(initial="none", lg="flex"),
-                ),
-                rx.select(
-                    SHOE_CATEGORIES, value=CartState.selected_category, size="2",
-                    on_change=CartState.set_selected_category, aria_label="Category",
-                    display=rx.breakpoints(initial="inline-flex", lg="none"),
                 ),
                 rx.hstack(
                     rx.input(

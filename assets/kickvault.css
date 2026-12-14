@@ -120,3 +120,26 @@
         animation: none;
     }
 }
+
+.kv-category-button {
+    appearance: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 0.5rem 0;
+    background: transparent;
+    color: var(--gray-11);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--font-size-2);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.kv-category-button:hover,
+.kv-category-button[aria-pressed="true"] {
+    color: var(--gray-12);
+}
+
+.kv-category-button[aria-pressed="true"] {
+    border-bottom-color: currentColor;
+}
