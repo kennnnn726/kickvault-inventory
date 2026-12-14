@@ -251,8 +251,12 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                     product.image_url != "",
                     rx.image(
                         src=product.image_url,
+                        alt=product.name,
+                        class_name="kv-card-photo",
+                        position="absolute",
+                        inset="0",
                         width="100%",
-                        height="270px",
+                        height="100%",
                         object_fit="cover",
                     ),
                     rx.center(
@@ -269,8 +273,10 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                             align="center",
                             spacing="1",
                         ),
+                        position="absolute",
+                        inset="0",
                         width="100%",
-                        height="270px",
+                        height="100%",
                     ),
                 ),
                 rx.cond(
@@ -299,12 +305,17 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                 ),
                 position="relative",
                 width="100%",
-                border_radius="8px",
+                aspect_ratio=rx.breakpoints(initial="4 / 3", sm="1 / 1"),
                 background=_tile_bg(),
                 overflow="hidden",
             ),
             rx.vstack(
-                rx.text(product.name, size="3", weight="bold", letter_spacing="-0.01em"),
+                rx.el.button(
+                    product.name,
+                    type="button",
+                    class_name="kv-card-action",
+                    on_click=lambda: CartState.open_product_detail(product.id),
+                ),
                 rx.text(f"{product.brand} · {product.category}", size="2", color="var(--gray-10)"),
                 rx.cond(
                     product.colorway != "",
@@ -316,16 +327,14 @@ def _sneaker_card(product: ProductDTO) -> rx.Component:
                     weight="bold",
                     margin_top="0.35rem",
                 ),
-                spacing="0",
+                spacing="1",
                 width="100%",
-                padding_top="0.35rem",
+                padding="0.85rem 1rem 1rem",
             ),
-            spacing="1",
+            spacing="0",
             width="100%",
         ),
-        cursor="pointer",
-        on_click=lambda: CartState.open_product_detail(product.id),
-        _hover={"opacity": "0.9", "transition": "opacity 0.15s ease"},
+        class_name="kv-product-card",
     )
 
 
@@ -339,6 +348,8 @@ def _nike_size_tile(opt: SizeOptionDTO) -> rx.Component:
             text_decoration=rx.cond(opt.available, "none", "line-through"),
         ),
         disabled=~opt.available,
+        aria_pressed=is_selected,
+        class_name="kv-pressable",
         on_click=lambda: CartState.select_size(opt.size),
         width="100%",
         height="48px",
@@ -379,6 +390,7 @@ def _nike_product_detail_view() -> rx.Component:
                     CartState.selected_product.image_url != "",
                     rx.image(
                         src=CartState.selected_product.image_url,
+                        alt=CartState.selected_product.name,
                         width="100%",
                         height=rx.breakpoints(initial="340px", lg="560px"),
                         object_fit="contain",
@@ -472,6 +484,7 @@ def _nike_product_detail_view() -> rx.Component:
                     ),
                     on_click=CartState.add_selected_to_bag,
                     disabled=CartState.selected_product.stock_quantity <= 0,
+                    class_name="kv-pressable",
                     background="#111214",
                     color="#FFFFFF",
                     radius="full",
@@ -510,6 +523,7 @@ def _nike_product_detail_view() -> rx.Component:
         width="100%",
         max_width="1280px",
         margin="0 auto",
+        class_name="kv-detail-view",
     )
 
 
@@ -675,6 +689,7 @@ def _bag_modal() -> rx.Component:
             ),
             max_width="460px",
             padding="1.5rem",
+            class_name="kv-bag-dialog",
         ),
         open=CartState.bag_open,
         on_open_change=CartState.set_bag_open,
@@ -763,12 +778,21 @@ def _catalog_grid_view() -> rx.Component:
                 spacing="0",
             ),
             rx.text(
-                f"{CartState.filtered_products.length()} Results",
+                rx.cond(
+                    CartState.filtered_products.length() == 1,
+                    "1 sneaker",
+                    f"{CartState.filtered_products.length()} sneakers",
+                ),
                 size="2",
-                color="var(--gray-10)",
+                color="var(--gray-11)",
+                padding="0.35rem 0.65rem",
+                border_radius="999px",
+                background="var(--gray-a3)",
             ),
             justify="between",
-            align="end",
+            align="center",
+            wrap="wrap",
+            gap="0.5rem",
             width="100%",
         ),
         rx.hstack(
