@@ -58,7 +58,11 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
         admin = browser.new_page(viewport={"width": 1280, "height": 900})
-        shopper = browser.new_page(viewport={"width": 390, "height": 844})
+        shopper = browser.new_page(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+        )
         anonymous = browser.new_page()
         anonymous.goto(f"{BASE_URL}/admin")
         expect(anonymous.get_by_role("heading", name="Sign In")).to_be_visible()
@@ -75,6 +79,7 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         def nav(label):
             admin.get_by_text(label, exact=True).filter(visible=True).first.click()
 
+        admin.set_viewport_size({"width": 390, "height": 844})
         nav("Sneakers")
         admin.get_by_role("button", name="Add Sneaker").click()
         modal = admin.get_by_role("dialog")
@@ -96,6 +101,7 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         expect(image).to_have_css("object-fit", "contain")
         modal.locator('input[type="number"]').nth(3).fill("3")
         modal.get_by_role("button", name="Save Sneaker").click()
+        admin.set_viewport_size({"width": 1280, "height": 900})
         row = admin.get_by_role("row").filter(has_text=name)
         expect(row.get_by_text("Low Stock", exact=True)).to_be_visible(timeout=5000)
         expect(shopper.get_by_text(name, exact=True)).to_be_visible(timeout=5000)
@@ -134,6 +140,8 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         expect(size).to_have_attribute("aria-pressed", "true")
         detail.get_by_role("button", name="Add to Bag").click()
         bag = shopper.get_by_role("dialog", name="Bag")
+        assert_fits(shopper)
+        assert bag.get_by_role("button", name="Increase quantity").bounding_box()["height"] >= 44
         expect(bag).to_have_css("animation-name", "none")
         bag.get_by_role("button", name="Increase quantity").click()
         expect(bag.get_by_text("₱258.20", exact=True)).to_have_count(2)
@@ -152,21 +160,25 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         order = admin.get_by_role("row").filter(has_text=name)
         expect(order).to_be_visible(timeout=5000)
         expect(order.get_by_text("GCash", exact=True)).to_be_visible()
-        order.get_by_role("combobox").click()
+        admin.set_viewport_size({"width": 390, "height": 844})
+        expect(order).to_have_css("display", "grid")
+        order.get_by_role("combobox", name="Update order status").click()
         admin.get_by_role("option", name="Cancelled").click()
         nav("Sneakers")
         expect(row.get_by_text("9: 3", exact=True)).to_be_visible(timeout=5000)
         nav("Orders")
         shopper.get_by_role("button", name="My Orders").click()
         expect(shopper.get_by_role("dialog").get_by_text("Cancelled", exact=True)).to_be_visible()
-        shopper.keyboard.press("Escape")
+        shopper.get_by_role("button", name="Close orders").click()
+        expect(shopper.get_by_role("dialog", name="My Orders")).to_be_hidden()
+        admin.set_viewport_size({"width": 1280, "height": 900})
         order.get_by_role("combobox").click()
         admin.get_by_role("option", name="Completed").click()
 
         nav("Dashboard")
         expect(admin.locator(".recharts-pie").first).to_be_visible()
         expect(admin.locator(".recharts-area").first).to_be_visible()
-        for width in (320, 390, 768, 1280):
+        for width in (320, 375, 390, 430, 768, 1280):
             admin.set_viewport_size({"width": width, "height": 850})
             shopper.set_viewport_size({"width": width, "height": 850})
             assert_fits(admin)
@@ -179,6 +191,10 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
             nav("Orders")
             expect(order).to_be_visible()
             assert_fits(admin)
+            if width < 768:
+                expect(order).to_have_css("display", "grid")
+            else:
+                expect(order).to_have_css("display", "table-row")
             nav("Dashboard")
         nav("Sneakers")
         row.get_by_role("button", name="Archive").click()

@@ -32,7 +32,7 @@ def _order_status_badge(status: str) -> rx.Component:
 
 def _sidebar_item(icon_name: str, label: str, nav_key: str) -> rx.Component:
     is_active = InventoryState.active_nav == nav_key
-    return rx.hstack(
+    return rx.button(
         rx.icon(
             icon_name,
             size=16,
@@ -44,9 +44,13 @@ def _sidebar_item(icon_name: str, label: str, nav_key: str) -> rx.Component:
             weight=rx.cond(is_active, "medium", "regular"),
             color=rx.cond(is_active, "#FFFFFF", "#A1A5AD"),
         ),
-        spacing="3",
-        align="center",
+        variant="ghost",
+        color_scheme="gray",
+        aria_pressed=is_active,
+        justify_content="flex-start",
+        gap="0.75rem",
         width="100%",
+        min_height="40px",
         padding="0.6rem 0.85rem",
         border_radius="8px",
         background=rx.cond(is_active, "#232529", "transparent"),
@@ -484,9 +488,19 @@ def _size_stock_chip(opt: SizeOptionDTO) -> rx.Component:
     )
 
 
+def _table_value(label: str, child: rx.Component, *, full_width: bool = False) -> rx.Component:
+    return rx.table.cell(
+        child,
+        role="cell",
+        class_name="kv-table-full" if full_width else "",
+        custom_attrs={"data-label": label},
+    )
+
+
 def _sneaker_table_row(product: ProductDTO) -> rx.Component:
     return rx.table.row(
-        rx.table.cell(
+        _table_value(
+            "",
             rx.hstack(
                 rx.cond(
                     product.image_url != "",
@@ -521,27 +535,33 @@ def _sneaker_table_row(product: ProductDTO) -> rx.Component:
                 ),
                 spacing="3",
                 align="center",
-            )
+            ),
+            full_width=True,
         ),
-        rx.table.cell(rx.text(product.price_display, size="2", weight="medium", font_family="'JetBrains Mono', monospace")),
-        rx.table.cell(
+        _table_value("Price", rx.text(product.price_display, size="2", weight="medium", font_family="'JetBrains Mono', monospace")),
+        _table_value(
+            "US size stock",
             rx.flex(
                 rx.foreach(product.sizes, _size_stock_chip),
                 wrap="wrap",
                 gap="4px",
                 max_width="260px",
-            )
+            ),
+            full_width=True,
         ),
-        rx.table.cell(stock_status_badge(product.effective_status)),
-        rx.table.cell(
+        _table_value("Status", stock_status_badge(product.effective_status)),
+        _table_value(
+            "Stock tag",
             rx.select(
                 ["auto", "normal", "low_stock", "overstock"],
                 value=product.stock_tag,
                 on_change=lambda val: InventoryState.update_stock_tag(product.id, val),
                 size="1",
-            )
+                custom_attrs={"aria-label": "Stock tag"},
+            ),
         ),
-        rx.table.cell(
+        _table_value(
+            "",
             rx.hstack(
                 rx.button(
                     "Edit",
@@ -560,8 +580,11 @@ def _sneaker_table_row(product: ProductDTO) -> rx.Component:
                     on_click=lambda: InventoryState.set_product_archived(product.id, ~product.is_archived),
                 ),
                 spacing="2",
-            )
+                wrap="wrap",
+            ),
+            full_width=True,
         ),
+        role="row",
         align="center",
     )
 
@@ -659,7 +682,7 @@ def _sneakers_view() -> rx.Component:
                     ),
                     variant="ghost",
                     width="100%",
-                    class_name="scroll-table",
+                    class_name="scroll-table kv-mobile-table",
                     tab_index=0,
                     aria_label="Inventory table",
                 ),
@@ -667,7 +690,7 @@ def _sneakers_view() -> rx.Component:
             spacing="4",
             width="100%",
         ),
-        padding="1.35rem",
+        padding=rx.breakpoints(initial="0.75rem", sm="1.35rem"),
         border_radius="14px",
         background=_surface_bg(),
         border="1px solid var(--gray-a4)",
@@ -700,10 +723,11 @@ def _order_status_tab(tab: StatusTabDTO) -> rx.Component:
 
 def _order_table_row(order: OrderLogDTO) -> rx.Component:
     return rx.table.row(
-        rx.table.cell(rx.text(f"#{order.id}", size="2", weight="medium", font_family="'JetBrains Mono', monospace")),
-        rx.table.cell(rx.text(order.username, size="2", weight="medium")),
-        rx.table.cell(rx.text(order.summary, size="2", color="var(--gray-11)")),
-        rx.table.cell(
+        _table_value("Order", rx.text(f"#{order.id}", size="2", weight="medium", font_family="'JetBrains Mono', monospace")),
+        _table_value("Customer", rx.text(order.username, size="2", weight="medium")),
+        _table_value("Sneakers & sizes", rx.text(order.summary, size="2", color="var(--gray-11)"), full_width=True),
+        _table_value(
+            "Total",
             rx.text(
                 order.total_display,
                 size="2",
@@ -713,17 +737,20 @@ def _order_table_row(order: OrderLogDTO) -> rx.Component:
                 font_family="'JetBrains Mono', monospace",
             )
         ),
-        rx.table.cell(rx.badge(order.payment_method, variant="outline", color_scheme="gray", size="1")),
-        rx.table.cell(_order_status_badge(order.status)),
-        rx.table.cell(
+        _table_value("Payment", rx.badge(order.payment_method, variant="outline", color_scheme="gray", size="1")),
+        _table_value("Status", _order_status_badge(order.status)),
+        _table_value(
+            "Update status",
             rx.select(
                 ["Pending", "Processing", "Shipped", "Completed", "Cancelled"],
                 value=order.status,
                 on_change=lambda val: InventoryState.update_order_status(order.id, val),
                 size="1",
-            )
+                custom_attrs={"aria-label": "Update order status"},
+            ),
         ),
-        rx.table.cell(rx.text(order.created_at, size="1", color="var(--gray-9)", font_family="'JetBrains Mono', monospace")),
+        _table_value("Placed", rx.text(order.created_at, size="1", color="var(--gray-9)", font_family="'JetBrains Mono', monospace"), full_width=True),
+        role="row",
         align="center",
     )
 
@@ -787,7 +814,7 @@ def _orders_view() -> rx.Component:
                     ),
                     variant="ghost",
                     width="100%",
-                    class_name="scroll-table",
+                    class_name="scroll-table kv-mobile-table",
                     tab_index=0,
                     aria_label="Orders table",
                 ),
@@ -795,7 +822,7 @@ def _orders_view() -> rx.Component:
             spacing="4",
             width="100%",
         ),
-        padding="1.35rem",
+        padding=rx.breakpoints(initial="0.75rem", sm="1.35rem"),
         border_radius="14px",
         background=_surface_bg(),
         border="1px solid var(--gray-a4)",
@@ -809,13 +836,13 @@ def _admin_workspace() -> rx.Component:
         product_modal(),
         rx.box(
             rx.vstack(
-                rx.flex(
+                rx.grid(
                     _sidebar_item("layout-dashboard", "Dashboard", "dashboard"),
                     _sidebar_item("package", "Sneakers", "products"),
                     _sidebar_item("shopping-bag", "Orders", "orders"),
                     rx.icon_button(rx.icon("log-out", size=16), on_click=AuthState.logout, aria_label="Sign out"),
-                    display=rx.breakpoints(initial="flex", md="none"),
-                    wrap="wrap",
+                    display=rx.breakpoints(initial="grid", md="none"),
+                    grid_template_columns="repeat(3, minmax(0, 1fr)) auto",
                     gap="0.25rem",
                     align="center",
                     background="#111214",
@@ -847,7 +874,9 @@ def _admin_workspace() -> rx.Component:
                             debounce_timeout=250,
                             size="2",
                             radius="full",
-                            width=rx.breakpoints(initial="160px", sm="250px"),
+                            width=rx.breakpoints(initial="100%", sm="250px"),
+                            min_width="0",
+                            class_name="kv-admin-search",
                         ),
                         rx.color_mode.button(size="2", variant="ghost", color_scheme="gray", cursor="pointer"),
                         rx.hstack(
@@ -856,17 +885,20 @@ def _admin_workspace() -> rx.Component:
                                 rx.text("Kent Marquez", size="2", weight="bold", line_height="1.2"),
                                 rx.text("Admin", size="1", color="var(--gray-9)", line_height="1.2"),
                                 spacing="0",
+                                display=rx.breakpoints(initial="none", md="flex"),
                             ),
                             spacing="2",
                             align="center",
+                            flex_shrink="0",
                         ),
-                        spacing="3",
+                        spacing="2",
                         align="center",
+                        width=rx.breakpoints(initial="100%", sm="auto"),
                     ),
                     justify="between",
                     align="center",
-                    direction=rx.breakpoints(initial="column", sm="row"),
-                    gap="1rem",
+                    direction=rx.breakpoints(initial="column", lg="row"),
+                    gap=rx.breakpoints(initial="0.5rem", sm="1rem"),
                     width="100%",
                 ),
                 # Tab-Specific Content (Zero Redundancy)

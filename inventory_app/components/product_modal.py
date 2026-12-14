@@ -43,6 +43,7 @@ def product_modal() -> rx.Component:
                 align="center",
                 spacing="3",
                 margin_bottom="0.5rem",
+                class_name="kv-dialog-toolbar",
             ),
             rx.dialog.description(
                 "Upload a sneaker photo and set pair quantities per US size.",
@@ -255,6 +256,7 @@ def product_modal() -> rx.Component:
             ),
             max_width="480px",
             padding="1.5rem",
+            class_name="kv-phone-dialog",
             border="1px solid var(--gray-a4)",
         ),
         open=InventoryState.modal_open,
