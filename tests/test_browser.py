@@ -178,13 +178,25 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
         nav("Dashboard")
         expect(admin.locator(".recharts-pie").first).to_be_visible()
         expect(admin.locator(".recharts-area").first).to_be_visible()
-        for width in (320, 375, 390, 430, 768, 1280):
+        for width in (320, 360, 375, 390, 430, 768, 1280):
             admin.set_viewport_size({"width": width, "height": 850})
             shopper.set_viewport_size({"width": width, "height": 850})
             assert_fits(admin)
             expect(categories.get_by_role("button", name="Classics")).to_be_visible()
             expect(shopper.get_by_role("combobox", name="Category")).to_have_count(0)
             assert_fits(shopper)
+            if width <= 430:
+                dashboard_grid = admin.locator(".kv-dashboard-kpis")
+                expect(dashboard_grid).to_be_visible()
+                assert dashboard_grid.evaluate(
+                    "el => getComputedStyle(el).gridTemplateColumns.split(' ').length"
+                ) == 2
+                catalog_grid = shopper.locator(".kv-catalog-grid")
+                assert catalog_grid.evaluate(
+                    "el => getComputedStyle(el).gridTemplateColumns.split(' ').length"
+                ) == (1 if width == 320 else 2)
+                sizes = shopper.locator(".kv-size-filters")
+                expect(sizes).to_have_css("flex-wrap", "nowrap")
             nav("Sneakers")
             expect(row).to_be_visible()
             assert_fits(admin)

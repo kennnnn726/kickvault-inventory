@@ -163,7 +163,7 @@
     }
 }
 
-@media (min-width: 23.4375rem) and (max-width: 39.999rem) {
+@media (min-width: 21.875rem) and (max-width: 39.999rem) {
     .kv-catalog-grid.rt-Grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -183,8 +183,35 @@
         margin-top: 0.25rem;
     }
 
+    .kv-store-nav .kv-store-categories,
+    .kv-size-filters {
+        flex-wrap: nowrap;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
     .kv-category-button {
+        flex-shrink: 0;
         min-height: 40px;
+    }
+
+    .kv-store-categories .kv-category-button {
+        font-size: clamp(0.75rem, 3.4vw, 0.875rem);
+    }
+
+    .kv-size-filters > * {
+        flex-shrink: 0;
+    }
+
+    .kv-size-filters > .rt-Text {
+        white-space: nowrap;
+    }
+
+    .kv-dashboard-kpis .kv-kpi-value {
+        max-width: 100%;
+        font-size: clamp(1rem, 4.5vw, 1.5rem);
+        overflow-wrap: anywhere;
     }
 
     .kv-store-tools button,

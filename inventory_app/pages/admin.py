@@ -130,14 +130,15 @@ def _kpi_card(title: str, value, tag_text: str, tag_color: str, tag_bg: str) -> 
     return rx.box(
         rx.vstack(
             rx.text(title, size="2", color="var(--gray-10)", weight="medium"),
-            rx.hstack(
+            rx.flex(
                 rx.heading(
                     value,
-                    size="7",
+                    size=rx.breakpoints(initial="5", sm="7"),
                     weight="bold",
                     letter_spacing="-0.03em",
                     font_family="'JetBrains Mono', monospace",
                     font_variant_numeric="tabular-nums",
+                    class_name="kv-kpi-value",
                 ),
                 rx.box(
                     rx.text(tag_text, size="1", weight="medium", color=tag_color),
@@ -145,14 +146,18 @@ def _kpi_card(title: str, value, tag_text: str, tag_color: str, tag_bg: str) -> 
                     border_radius="999px",
                     background=tag_bg,
                 ),
+                direction=rx.breakpoints(initial="column", sm="row"),
                 justify="between",
-                align="center",
+                align=rx.breakpoints(initial="start", sm="center"),
+                gap="0.45rem",
                 width="100%",
             ),
-            spacing="3",
+            spacing=rx.breakpoints(initial="2", sm="3"),
+            justify="between",
             width="100%",
+            height="100%",
         ),
-        padding="1.15rem 1.25rem",
+        padding=rx.breakpoints(initial="0.75rem", sm="1.15rem 1.25rem"),
         border_radius="14px",
         background=_surface_bg(),
         border="1px solid var(--gray-a4)",
@@ -269,9 +274,10 @@ def _dashboard_view() -> rx.Component:
             _kpi_card("Active Models", InventoryState.total_active_skus, "Sneakers", "#1E40AF", "#DBEAFE"),
             _kpi_card("Pairs in Stock", InventoryState.available_stock_total, "Available", "#0F766E", "#CCFBF1"),
             _kpi_card("Pending Orders", InventoryState.pending_orders_count, "To Fulfill", "#92400E", "#FEF3C7"),
-            columns=rx.breakpoints(initial="1", sm="2", lg="4"),
-            spacing="4",
+            columns=rx.breakpoints(initial="2", lg="4"),
+            spacing=rx.breakpoints(initial="2", sm="4"),
             width="100%",
+            class_name="kv-dashboard-kpis",
         ),
         # Analytics Charts Row
         rx.grid(
@@ -896,7 +902,7 @@ def _admin_workspace() -> rx.Component:
                         width=rx.breakpoints(initial="100%", sm="auto"),
                     ),
                     justify="between",
-                    align="center",
+                    align=rx.breakpoints(initial="start", lg="center"),
                     direction=rx.breakpoints(initial="column", lg="row"),
                     gap=rx.breakpoints(initial="0.5rem", sm="1rem"),
                     width="100%",

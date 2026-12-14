@@ -798,7 +798,7 @@ def _catalog_grid_view() -> rx.Component:
             rx.vstack(
                 rx.heading(
                     rx.cond(CartState.selected_category == "All", "New & Featured", CartState.selected_category),
-                    size="7",
+                    size=rx.breakpoints(initial="6", sm="7"),
                     weight="bold",
                     letter_spacing="-0.03em",
                 ),
@@ -839,8 +839,9 @@ def _catalog_grid_view() -> rx.Component:
             ),
             spacing="2",
             align="center",
-            wrap="wrap",
+            wrap=rx.breakpoints(initial="nowrap", sm="wrap"),
             width="100%",
+            class_name="kv-size-filters",
         ),
         rx.cond(
             CartState.filtered_products.length() == 0,
