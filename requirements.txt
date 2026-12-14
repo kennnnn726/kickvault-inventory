@@ -1,4 +1,7 @@
-reflex[db]>=0.6.8
-psycopg2-binary>=2.9.9
-python-dotenv>=1.0.1
-sqlmodel>=0.0.22
+reflex[db]==0.12.0
+psycopg2-binary==2.9.13
+psycopg[binary]==3.3.10
+python-dotenv==1.2.4
+sqlmodel==0.0.50
+argon2-cffi==25.1.0
+pillow==13.0.0

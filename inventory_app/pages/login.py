@@ -1,4 +1,4 @@
-﻿import reflex as rx
+import reflex as rx
 from inventory_app.state.auth_state import AuthState
 
 
@@ -77,60 +77,66 @@ def login_page() -> rx.Component:
                             width="100%",
                         ),
                     ),
-                    rx.vstack(
+                    rx.form(
                         rx.vstack(
-                            rx.text("Username", size="1", weight="medium", color="var(--gray-11)"),
-                            rx.input(
-                                placeholder="Enter username",
-                                value=AuthState.login_username,
-                                on_change=AuthState.set_login_username,
-                                size="3",
+                            rx.vstack(
+                                rx.text("Username", size="1", weight="medium", color="var(--gray-11)"),
+                                rx.input(
+                                    placeholder="Enter username",
+                                    name="username",
+                                    auto_complete="username",
+                                    max_length=100,
+                                    size="3",
+                                    width="100%",
+                                ),
+                                spacing="1",
                                 width="100%",
                             ),
-                            spacing="1",
+                            rx.vstack(
+                                rx.text("Password", size="1", weight="medium", color="var(--gray-11)"),
+                                rx.input(
+                                    type="password",
+                                    placeholder="••••••••",
+                                    name="password",
+                                    auto_complete=rx.cond(AuthState.auth_mode == "register", "new-password", "current-password"),
+                                    max_length=256,
+                                    size="3",
+                                    width="100%",
+                                ),
+                                spacing="1",
+                                width="100%",
+                            ),
+                            rx.cond(
+                                AuthState.auth_mode == "register",
+                                rx.button(
+                                    "Create Account",
+                                    rx.icon("arrow-right", size=15),
+                                    type="submit",
+                                    background="#111214",
+                                    color="#FFFFFF",
+                                    radius="full",
+                                    width="100%",
+                                    size="3",
+                                    margin_top="0.5rem",
+                                    cursor="pointer",
+                                ),
+                                rx.button(
+                                    "Sign In",
+                                    rx.icon("arrow-right", size=15),
+                                    type="submit",
+                                    background="#111214",
+                                    color="#FFFFFF",
+                                    radius="full",
+                                    width="100%",
+                                    size="3",
+                                    margin_top="0.5rem",
+                                    cursor="pointer",
+                                ),
+                            ),
+                            spacing="3",
                             width="100%",
                         ),
-                        rx.vstack(
-                            rx.text("Password", size="1", weight="medium", color="var(--gray-11)"),
-                            rx.input(
-                                type="password",
-                                placeholder="••••••••",
-                                value=AuthState.login_password,
-                                on_change=AuthState.set_login_password,
-                                size="3",
-                                width="100%",
-                            ),
-                            spacing="1",
-                            width="100%",
-                        ),
-                        rx.cond(
-                            AuthState.auth_mode == "register",
-                            rx.button(
-                                "Create Account",
-                                rx.icon("arrow-right", size=15),
-                                on_click=AuthState.register,
-                                background="#111214",
-                                color="#FFFFFF",
-                                radius="full",
-                                width="100%",
-                                size="3",
-                                margin_top="0.5rem",
-                                cursor="pointer",
-                            ),
-                            rx.button(
-                                "Sign In",
-                                rx.icon("arrow-right", size=15),
-                                on_click=AuthState.login,
-                                background="#111214",
-                                color="#FFFFFF",
-                                radius="full",
-                                width="100%",
-                                size="3",
-                                margin_top="0.5rem",
-                                cursor="pointer",
-                            ),
-                        ),
-                        spacing="3",
+                        on_submit=AuthState.submit_credentials,
                         width="100%",
                     ),
                     rx.hstack(

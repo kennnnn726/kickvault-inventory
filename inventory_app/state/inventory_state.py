@@ -1,24 +1,27 @@
-﻿import asyncio
+import asyncio
 import csv
 import io
-import json
-import uuid
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Optional
+import logging
+from datetime import datetime
+from typing import Any
+
 import reflex as rx
 from pydantic import BaseModel
-from sqlmodel import select
-from inventory_app.models import Order, OrderItem, Product
-from inventory_app.state.auth_state import AuthState
-from inventory_app.state.schemas import (
-    OrderLogDTO,
-    ProductDTO,
-    SizeOptionDTO,
-    US_SIZES,
-    parse_size_stock,
-    resolve_stock_status,
-)
+from sqlalchemy.exc import SQLAlchemyError
+
+from inventory_app.services import inventory
+from inventory_app.services.photos import MAX_UPLOAD_BYTES, persist_photo
+from inventory_app.services.changes import changes
+from inventory_app.state.live_state import LiveState
+from inventory_app.state.schemas import OrderLogDTO, ProductDTO, US_SIZES
+
+logger = logging.getLogger(__name__)
+
+
+def _csv_text(value: str) -> str:
+    if value.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+        return "'" + value
+    return value
 
 
 class CategoryStatDTO(BaseModel):
@@ -35,21 +38,22 @@ class StatusTabDTO(BaseModel):
 
 
 CHART_COLORS = ["#111111", "#C8EE44", "#E2F88E", "#94A3B8", "#475569"]
-ORDER_STATUSES = ["All", "Pending", "Processing", "Shipped", "Completed", "Cancelled"]
 
 
-class InventoryState(AuthState):
+class InventoryState(LiveState):
     products: list[ProductDTO] = []
     order_logs: list[OrderLogDTO] = []
     show_archived: bool = False
-    is_polling: bool = False
+    _stock_edit_version: datetime | None = None
+    _revenue: float = 0.0
+    _status_counts: dict[str, int] = {}
     admin_search: str = ""
     active_nav: str = "dashboard"
     selected_category_filter: str = "All"
     selected_order_status: str = "All"
 
     modal_open: bool = False
-    editing_product_id: Optional[int] = None
+    _editing_product_id: int | None = None
     form_name: str = ""
     form_brand: str = "Nike"
     form_category: str = "Lifestyle"
@@ -78,30 +82,11 @@ class InventoryState(AuthState):
     def set_selected_order_status(self, val: str) -> None:
         self.selected_order_status = val
 
-    def clear_form_image(self) -> None:
-        self.form_image_url = ""
-
-    async def handle_image_upload(self, files: list[rx.UploadFile]):
-        if not files:
-            return
-        file = files[0]
-        upload_data = await file.read()
-        ext = Path(file.filename or "sneaker.png").suffix.lower() or ".png"
-        unique_name = f"sneaker_{uuid.uuid4().hex[:12]}{ext}"
-
-        upload_dir = rx.get_upload_dir()
-        upload_dir.mkdir(parents=True, exist_ok=True)
-        outfile = upload_dir / unique_name
-        outfile.write_bytes(upload_data)
-
-        self.form_image_url = f"http://localhost:8000/_upload/{unique_name}"
-        return rx.toast.success("Sneaker photo uploaded.")
-
-    @rx.var
+    @rx.var(cache=True)
     def is_editing(self) -> bool:
-        return self.editing_product_id is not None
+        return self._editing_product_id is not None
 
-    @rx.var
+    @rx.var(cache=True)
     def visible_products(self) -> list[ProductDTO]:
         base = self.products if self.show_archived else [p for p in self.products if not p.is_archived]
         if self.selected_category_filter != "All":
@@ -115,19 +100,19 @@ class InventoryState(AuthState):
             if q in p.name.lower() or q in p.brand.lower() or q in p.category.lower() or q in p.colorway.lower()
         ]
 
-    @rx.var
+    @rx.var(cache=True)
     def total_active_skus(self) -> int:
         return sum(1 for p in self.products if not p.is_archived)
 
-    @rx.var
+    @rx.var(cache=True)
     def available_stock_total(self) -> int:
         return sum(p.stock_quantity for p in self.products if not p.is_archived)
 
-    @rx.var
+    @rx.var(cache=True)
     def pending_orders_count(self) -> int:
-        return sum(1 for o in self.order_logs if o.status == "Pending")
+        return self._status_counts.get("Pending", 0)
 
-    @rx.var
+    @rx.var(cache=True)
     def restock_needed_products(self) -> list[ProductDTO]:
         return [
             p
@@ -135,22 +120,22 @@ class InventoryState(AuthState):
             if not p.is_archived and p.effective_status in ("Low Stock", "Out of Stock")
         ][:6]
 
-    @rx.var
+    @rx.var(cache=True)
     def recent_five_orders(self) -> list[OrderLogDTO]:
         return self.order_logs[:5]
 
-    @rx.var
+    @rx.var(cache=True)
     def order_status_tabs(self) -> list[StatusTabDTO]:
         tabs: list[StatusTabDTO] = []
-        for status in ORDER_STATUSES:
+        for status in ("All", *inventory.ORDER_STATUSES):
             if status == "All":
-                cnt = len(self.order_logs)
+                cnt = sum(self._status_counts.values())
             else:
-                cnt = sum(1 for o in self.order_logs if o.status == status)
+                cnt = self._status_counts.get(status, 0)
             tabs.append(StatusTabDTO(label=status, count=cnt))
         return tabs
 
-    @rx.var
+    @rx.var(cache=True)
     def filtered_orders(self) -> list[OrderLogDTO]:
         items = self.order_logs
         if self.selected_order_status != "All":
@@ -164,21 +149,20 @@ class InventoryState(AuthState):
             if q in o.username.lower() or q in o.summary.lower() or q in str(o.id)
         ]
 
-    @rx.var
+    @rx.var(cache=True)
     def total_revenue_display(self) -> str:
-        total = sum(o.total_amount for o in self.order_logs if o.status != "Cancelled")
-        return f"₱{total:,.2f}"
+        return f"₱{self._revenue:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def total_inventory_value_display(self) -> str:
         total = sum(p.price * p.stock_quantity for p in self.products if not p.is_archived)
         return f"₱{total:,.2f}"
 
-    @rx.var
+    @rx.var(cache=True)
     def category_stats(self) -> list[CategoryStatDTO]:
         totals: dict[str, float] = {}
         for p in self.products:
-            if not p.is_archived:
+            if not p.is_archived and p.stock_quantity and p.price:
                 val = p.price * p.stock_quantity
                 totals[p.category] = totals.get(p.category, 0.0) + val
         grand = sum(totals.values()) or 1.0
@@ -194,14 +178,14 @@ class InventoryState(AuthState):
             for idx, (cat, val) in enumerate(sorted_cats)
         ]
 
-    @rx.var
+    @rx.var(cache=True)
     def category_chart_data(self) -> list[dict[str, Any]]:
         return [
             {"name": c.name, "value": c.value, "fill": c.color}
             for c in self.category_stats
         ]
 
-    @rx.var
+    @rx.var(cache=True)
     def order_chart_data(self) -> list[dict[str, Any]]:
         active_orders = [o for o in self.order_logs if o.status != "Cancelled"]
         recent = list(reversed(active_orders[:10]))
@@ -210,179 +194,54 @@ class InventoryState(AuthState):
             for o in recent
         ]
 
-    def export_orders_csv(self):
+    async def export_orders_csv(self):
+        if not self._authorized("admin"):
+            return self._home()
+        try:
+            snapshot = await asyncio.to_thread(inventory.read_snapshot, self._identity)
+        except inventory.SessionExpired:
+            return await self._expire_session()
+        except SQLAlchemyError:
+            logger.exception("order_export_failed")
+            return rx.toast.error("Orders are temporarily unavailable.")
+        self._apply_snapshot(snapshot)
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(["Order ID", "Customer", "Sneakers & Sizes", "Items", "Total (PHP)", "Status", "Timestamp"])
         for o in self.filtered_orders:
-            writer.writerow([f"#{o.id}", o.username, o.summary, o.item_count, f"{o.total_amount:.2f}", o.status, o.created_at])
+            writer.writerow([f"#{o.id}", _csv_text(o.username), _csv_text(o.summary), o.item_count, f"{o.total_amount:.2f}", o.status, o.created_at])
         return rx.download(
             data=output.getvalue(),
             filename="kickvault_orders.csv",
         )
 
-    def _fetch_admin_data(self) -> None:
-        with rx.session() as session:
-            db_products = session.exec(
-                select(Product).order_by(Product.id.asc())
-            ).all()
-            dtos: list[ProductDTO] = []
-            for p in db_products:
-                size_map = parse_size_stock(getattr(p, "size_stock_json", "{}"), p.stock_quantity)
-                total_qty = sum(size_map.values())
-                dtos.append(
-                    ProductDTO(
-                        id=p.id,
-                        name=p.name,
-                        brand=getattr(p, "brand", "Nike") or "Nike",
-                        category=p.category,
-                        colorway=getattr(p, "colorway", "") or "",
-                        image_url=getattr(p, "image_url", "") or "",
-                        description=p.description,
-                        price=p.price,
-                        price_display=f"₱{p.price:,.2f}",
-                        stock_quantity=total_qty,
-                        sizes=[
-                            SizeOptionDTO(size=sz, qty=size_map[sz], available=size_map[sz] > 0)
-                            for sz in US_SIZES
-                        ],
-                        stock_tag=p.stock_tag,
-                        effective_status=resolve_stock_status(total_qty, p.stock_tag),
-                        is_archived=p.is_archived,
-                    )
-                )
-            self.products = dtos
 
-            db_orders = session.exec(
-                select(Order).order_by(Order.created_at.desc()).limit(50)
-            ).all()
-            logs: list[OrderLogDTO] = []
-            for order in db_orders:
-                items = session.exec(
-                    select(OrderItem).where(OrderItem.order_id == order.id)
-                ).all()
-                summary = ", ".join(
-                    f"{i.product_name} [{getattr(i, 'size', 'US 9')}] x{i.quantity}"
-                    for i in items
-                )
-                logs.append(
-                    OrderLogDTO(
-                        id=order.id,
-                        username=order.username,
-                        total_amount=round(order.total_amount, 2),
-                        total_display=f"₱{order.total_amount:,.2f}",
-                        item_count=order.item_count,
-                        summary=summary or "No items",
-                        status=getattr(order, "status", "Pending") or "Pending",
-                        payment_method=getattr(order, "payment_method", "Cash on Delivery") or "Cash on Delivery",
-                        created_at=order.created_at.strftime("%b %d, %H:%M"),
-                    )
-                )
-            self.order_logs = logs
+    def _apply_snapshot(self, snapshot: inventory.Snapshot) -> None:
+        if self.products != snapshot.products:
+            self.products = snapshot.products
+        if self.order_logs != snapshot.orders:
+            self.order_logs = snapshot.orders
+        if self._revenue != snapshot.revenue:
+            self._revenue = snapshot.revenue
+        if self._status_counts != snapshot.status_counts:
+            self._status_counts = snapshot.status_counts or {}
 
     def load_admin_dashboard(self):
-        if not self.is_authenticated:
-            return rx.redirect("/login")
-        if self.current_role != "admin":
-            return rx.redirect("/")
-        self._fetch_admin_data()
-        if not self.is_polling:
-            return InventoryState.poll_admin_updates
-
-    @rx.event(background=True)
-    async def poll_admin_updates(self):
-        async with self:
-            if self.is_polling:
-                return
-            self.is_polling = True
-
-        try:
-            while True:
-                await asyncio.sleep(2.5)
-                async with self:
-                    if not self.is_authenticated or self.current_role != "admin":
-                        self.is_polling = False
-                        break
-                    self._fetch_admin_data()
-        except Exception:
-            async with self:
-                self.is_polling = False
+        if not self._authorized("admin"):
+            return self._home()
+        return LiveState.stream_updates
 
     def manual_refresh(self):
-        self._fetch_admin_data()
-        return rx.toast.info("Synced with PostgreSQL.")
+        if not self._authorized("admin"):
+            return self._home()
+        changes.publish()
+        return [LiveState.stream_updates, rx.toast.info("Refreshing inventory and orders…")]
 
-    def update_order_status(self, order_id: int, new_status: str):
-        with rx.session() as session:
-            order = session.exec(
-                select(Order).where(Order.id == order_id).with_for_update()
-            ).first()
-            if not order:
-                return rx.toast.error("Order not found.")
-
-            old_status = order.status
-            if old_status == new_status:
-                return
-
-            items = session.exec(
-                select(OrderItem).where(OrderItem.order_id == order.id)
-            ).all()
-            product_ids = list({item.product_id for item in items})
-
-            if product_ids:
-                locked_products = session.exec(
-                    select(Product)
-                    .where(Product.id.in_(product_ids))
-                    .with_for_update()
-                ).all()
-                product_map = {p.id: p for p in locked_products}
-            else:
-                product_map = {}
-
-            if old_status != "Cancelled" and new_status == "Cancelled":
-                for item in items:
-                    prod = product_map.get(item.product_id)
-                    if prod:
-                        smap = parse_size_stock(prod.size_stock_json, prod.stock_quantity)
-                        sz = item.size if item.size in smap else "US 9"
-                        smap[sz] += item.quantity
-                        prod.size_stock_json = json.dumps(smap)
-                        prod.stock_quantity = sum(smap.values())
-                        prod.updated_at = datetime.now(timezone.utc)
-                        session.add(prod)
-                toast_msg = f"Order #{order.id} cancelled — per-size stock restored."
-
-            elif old_status == "Cancelled" and new_status != "Cancelled":
-                temp_maps = {
-                    pid: parse_size_stock(p.size_stock_json, p.stock_quantity)
-                    for pid, p in product_map.items()
-                }
-                for item in items:
-                    smap = temp_maps.get(item.product_id)
-                    sz = item.size if smap and item.size in smap else "US 9"
-                    if not smap or smap.get(sz, 0) < item.quantity:
-                        session.rollback()
-                        return rx.toast.error(
-                            f"Cannot reopen Order #{order.id}: insufficient {sz} stock for '{item.product_name}'."
-                        )
-                    smap[sz] -= item.quantity
-
-                for pid, smap in temp_maps.items():
-                    prod = product_map[pid]
-                    prod.size_stock_json = json.dumps(smap)
-                    prod.stock_quantity = sum(smap.values())
-                    prod.updated_at = datetime.now(timezone.utc)
-                    session.add(prod)
-                toast_msg = f"Order #{order.id} reopened as {new_status} — stock deducted."
-            else:
-                toast_msg = f"Order #{order.id} marked as {new_status}."
-
-            order.status = new_status
-            session.add(order)
-            session.commit()
-
-        self._fetch_admin_data()
-        return rx.toast.success(toast_msg)
+    async def update_order_status(self, order_id: int, new_status: str):
+        if not self._authorized("admin"):
+            return self._home()
+        message, error = await self._transaction(inventory.update_order, order_id, new_status)
+        return error or rx.toast.success(message)
 
     def toggle_show_archived(self, checked: bool) -> None:
         self.show_archived = checked
@@ -391,7 +250,10 @@ class InventoryState(AuthState):
         self.modal_open = val
 
     def open_add_modal(self) -> None:
-        self.editing_product_id = None
+        if not self._authorized("admin"):
+            return
+        self._editing_product_id = None
+        self._stock_edit_version = None
         self.form_name = ""
         self.form_brand = "Nike"
         self.form_category = "Lifestyle"
@@ -408,11 +270,21 @@ class InventoryState(AuthState):
         self.form_us12 = "0"
         self.modal_open = True
 
-    def open_edit_modal(self, product_id: int) -> None:
-        target = next((p for p in self.products if p.id == product_id), None)
-        if not target:
-            return
-        self.editing_product_id = target.id
+    async def open_edit_modal(self, product_id: int):
+        if not self._authorized("admin"):
+            return self._home()
+        try:
+            target, self._stock_edit_version = await asyncio.to_thread(
+                inventory.read_product, self._identity, product_id
+            )
+        except inventory.SessionExpired:
+            return await self._expire_session()
+        except inventory.InventoryError as error:
+            return rx.toast.error(str(error))
+        except SQLAlchemyError:
+            logger.exception("product_edit_load_failed")
+            return rx.toast.error("Inventory is temporarily unavailable.")
+        self._editing_product_id = target.id
         self.form_name = target.name
         self.form_brand = target.brand
         self.form_category = target.category
@@ -445,6 +317,28 @@ class InventoryState(AuthState):
     def set_form_colorway(self, val: str) -> None:
         self.form_colorway = val
 
+    def clear_form_image(self):
+        if self._authorized("admin"):
+            self.form_image_url = ""
+
+    async def handle_image_upload(self, files: list[rx.UploadFile]):
+        if not self._authorized("admin"):
+            return self._home()
+        if not self.modal_open or not files:
+            return
+        try:
+            await asyncio.to_thread(inventory.authorize_admin, self._identity)
+            image = await files[0].read(MAX_UPLOAD_BYTES + 1)
+            self.form_image_url = await asyncio.to_thread(persist_photo, image)
+        except inventory.SessionExpired:
+            return await self._expire_session()
+        except ValueError as error:
+            return rx.toast.error(str(error))
+        except (OSError, SQLAlchemyError):
+            logger.exception("image_upload_failed")
+            return rx.toast.error("Image upload is temporarily unavailable.")
+        return rx.toast.success("Sneaker photo uploaded.")
+
     def set_form_image_url(self, val: str) -> None:
         self.form_image_url = val
 
@@ -475,100 +369,31 @@ class InventoryState(AuthState):
     def set_form_us12(self, val: str) -> None:
         self.form_us12 = val
 
-    def save_product(self):
-        name = self.form_name.strip()
-        brand = self.form_brand.strip() or "Nike"
-        category = self.form_category.strip() or "Lifestyle"
-        colorway = self.form_colorway.strip()
-        image_url = self.form_image_url.strip()
-        description = self.form_description.strip()
 
-        if not name:
-            return rx.toast.error("Sneaker name is required.")
-
-        try:
-            price = round(float(self.form_price), 2)
-            size_map = {
-                "US 7": int(self.form_us7 or 0),
-                "US 8": int(self.form_us8 or 0),
-                "US 9": int(self.form_us9 or 0),
-                "US 10": int(self.form_us10 or 0),
-                "US 11": int(self.form_us11 or 0),
-                "US 12": int(self.form_us12 or 0),
-            }
-            if price < 0 or any(v < 0 for v in size_map.values()):
-                raise ValueError
-        except ValueError:
-            return rx.toast.error("Price and size quantities must be valid non-negative numbers.")
-
-        total_stock = sum(size_map.values())
-        size_json = json.dumps(size_map)
-
-        with rx.session() as session:
-            if self.editing_product_id is None:
-                product = Product(
-                    name=name,
-                    brand=brand,
-                    category=category,
-                    colorway=colorway,
-                    image_url=image_url,
-                    description=description,
-                    price=price,
-                    stock_quantity=total_stock,
-                    size_stock_json=size_json,
-                    stock_tag=self.form_stock_tag,
-                )
-                session.add(product)
-                msg = f"Added '{name}' ({total_stock} pairs)."
-            else:
-                product = session.get(Product, self.editing_product_id)
-                if not product:
-                    return rx.toast.error("Sneaker not found.")
-                product.name = name
-                product.brand = brand
-                product.category = category
-                product.colorway = colorway
-                product.image_url = image_url
-                product.description = description
-                product.price = price
-                product.stock_quantity = total_stock
-                product.size_stock_json = size_json
-                product.stock_tag = self.form_stock_tag
-                product.updated_at = datetime.now(timezone.utc)
-                session.add(product)
-                msg = f"Updated '{name}'."
-            session.commit()
-
+    async def save_product(self):
+        if not self._authorized("admin"):
+            return self._home()
+        fields = inventory.ProductInput(
+            self.form_name, self.form_brand, self.form_category, self.form_colorway,
+            self.form_image_url, self.form_description, self.form_price, self.form_stock_tag,
+            {size: getattr(self, "form_us" + size.split()[1]) for size in US_SIZES},
+        )
+        message, error = await self._transaction(
+            inventory.save_product, fields, self._editing_product_id, self._stock_edit_version
+        )
+        if error:
+            return error
         self.modal_open = False
-        self._fetch_admin_data()
-        return rx.toast.success(msg)
+        return rx.toast.success(message)
 
-    def update_stock_tag(self, product_id: int, new_tag: str):
-        with rx.session() as session:
-            product = session.get(Product, product_id)
-            if not product:
-                return rx.toast.error("Product not found.")
-            product.stock_tag = new_tag
-            product.updated_at = datetime.now(timezone.utc)
-            session.add(product)
-            session.commit()
+    async def update_stock_tag(self, product_id: int, new_tag: str):
+        if not self._authorized("admin"):
+            return self._home()
+        message, error = await self._transaction(inventory.update_product, product_id, tag=new_tag)
+        return error or rx.toast.success(message)
 
-        self._fetch_admin_data()
-        return rx.toast.success(f"Tag updated to '{new_tag}'.")
-
-    def toggle_archive_product(self, product_id: int):
-        with rx.session() as session:
-            product = session.get(Product, product_id)
-            if not product:
-                return rx.toast.error("Product not found.")
-            product.is_archived = not product.is_archived
-            product.updated_at = datetime.now(timezone.utc)
-            action = "archived" if product.is_archived else "restored"
-            name = product.name
-            session.add(product)
-            session.commit()
-
-        self._fetch_admin_data()
-        return rx.toast.info(f"'{name}' {action}.")
-
-
+    async def set_product_archived(self, product_id: int, archived: bool):
+        if not self._authorized("admin"):
+            return self._home()
+        message, error = await self._transaction(inventory.update_product, product_id, archived=archived)
+        return error or rx.toast.info(message)

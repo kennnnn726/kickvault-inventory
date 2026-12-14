@@ -1,5 +1,6 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 from typing import Optional
+from sqlalchemy import Column, DateTime, Index
 from sqlmodel import Field, SQLModel
 
 
@@ -37,6 +38,7 @@ class Product(SQLModel, table=True):
 
 class Order(SQLModel, table=True):
     __tablename__ = "orders"
+    __table_args__ = (Index("ix_orders_user_created", "user_id", "created_at"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id", nullable=False)
@@ -45,6 +47,7 @@ class Order(SQLModel, table=True):
     item_count: int = Field(default=0, nullable=False)
     status: str = Field(default="Pending", nullable=False)
     payment_method: str = Field(default="Cash on Delivery", nullable=False)
+    checkout_key: str | None = Field(default=None, unique=True, index=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
@@ -54,9 +57,17 @@ class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", nullable=False)
+    order_id: int = Field(foreign_key="orders.id", nullable=False, index=True)
     product_id: int = Field(foreign_key="products.id", nullable=False)
     product_name: str = Field(nullable=False)
     size: str = Field(default="US 9", nullable=False)
     quantity: int = Field(nullable=False)
     unit_price: float = Field(nullable=False)
+
+
+class LoginLimit(SQLModel, table=True):
+    __tablename__ = "login_limits"
+
+    source_key: str = Field(primary_key=True)
+    window_started: datetime = Field(sa_column=Column(DateTime(timezone=True), nullable=False))
+    attempts: int = Field(nullable=False)

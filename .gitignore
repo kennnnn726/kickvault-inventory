@@ -1,13 +1,20 @@
-﻿# Environment & secrets
+# Environment and secrets
 .env
 
-# Python virtual environment & caches
+# Python and test artifacts
 venv/
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+test-results/
 
 # Reflex build artifacts
 .web/
 .states/
 reflex.lock/
+assets/external/
+*.db
+
+# Locally uploaded product photos
+/uploaded_files/

@@ -1,6 +1,7 @@
-﻿import reflex as rx
+import reflex as rx
 from inventory_app.components import product_modal, stock_status_badge
 from inventory_app.state.auth_state import AuthState
+from inventory_app.components.live_status import live_status, session_check
 from inventory_app.state.inventory_state import CategoryStatDTO, InventoryState, StatusTabDTO
 from inventory_app.state.schemas import (
     OrderLogDTO,
@@ -291,7 +292,7 @@ def _dashboard_view() -> rx.Component:
                             height="160px",
                             width="100%",
                         ),
-                        rx.hstack(
+                        rx.flex(
                             rx.box(
                                 rx.recharts.pie_chart(
                                     rx.recharts.pie(
@@ -314,7 +315,8 @@ def _dashboard_view() -> rx.Component:
                                 spacing="2",
                                 width="100%",
                             ),
-                            spacing="5",
+                            gap="1rem",
+                            direction=rx.breakpoints(initial="column", sm="row"),
                             align="center",
                             width="100%",
                         ),
@@ -334,7 +336,7 @@ def _dashboard_view() -> rx.Component:
                         rx.text("Order Revenue Trend", size="3", weight="bold"),
                         rx.hstack(
                             rx.box(width="6px", height="6px", border_radius="999px", background="#84CC16"),
-                            rx.text("Live · 2.5s", size="1", color="var(--gray-10)"),
+                            rx.text(rx.cond(InventoryState.sync_error == "", "Live", "Reconnecting"), size="1", color="var(--gray-10"),
                             spacing="2",
                             align="center",
                             padding="0.15rem 0.55rem",
@@ -555,7 +557,7 @@ def _sneaker_table_row(product: ProductDTO) -> rx.Component:
                     variant="ghost",
                     cursor="pointer",
                     color_scheme=rx.cond(product.is_archived, "green", "red"),
-                    on_click=lambda: InventoryState.toggle_archive_product(product.id),
+                    on_click=lambda: InventoryState.set_product_archived(product.id, ~product.is_archived),
                 ),
                 spacing="2",
             )
@@ -657,6 +659,9 @@ def _sneakers_view() -> rx.Component:
                     ),
                     variant="ghost",
                     width="100%",
+                    class_name="scroll-table",
+                    tab_index=0,
+                    aria_label="Inventory table",
                 ),
             ),
             spacing="4",
@@ -782,6 +787,9 @@ def _orders_view() -> rx.Component:
                     ),
                     variant="ghost",
                     width="100%",
+                    class_name="scroll-table",
+                    tab_index=0,
+                    aria_label="Orders table",
                 ),
             ),
             spacing="4",
@@ -795,12 +803,28 @@ def _orders_view() -> rx.Component:
     )
 
 
-def admin_page() -> rx.Component:
+def _admin_workspace() -> rx.Component:
     return rx.hstack(
         _sidebar(),
         product_modal(),
         rx.box(
             rx.vstack(
+                rx.flex(
+                    _sidebar_item("layout-dashboard", "Dashboard", "dashboard"),
+                    _sidebar_item("package", "Sneakers", "products"),
+                    _sidebar_item("shopping-bag", "Orders", "orders"),
+                    rx.icon_button(rx.icon("log-out", size=16), on_click=AuthState.logout, aria_label="Sign out"),
+                    display=rx.breakpoints(initial="flex", md="none"),
+                    wrap="wrap",
+                    gap="0.25rem",
+                    align="center",
+                    background="#111214",
+                    border_radius="10px",
+                    padding="0.5rem",
+                    width="100%",
+                    class_name="mobile-admin-nav",
+                ),
+                live_status(),
                 # Shared Top Header
                 rx.flex(
                     rx.heading(
@@ -820,6 +844,7 @@ def admin_page() -> rx.Component:
                             placeholder="Search...",
                             value=InventoryState.admin_search,
                             on_change=InventoryState.set_admin_search,
+                            debounce_timeout=250,
                             size="2",
                             radius="full",
                             width=rx.breakpoints(initial="160px", sm="250px"),
@@ -857,10 +882,15 @@ def admin_page() -> rx.Component:
             flex="1",
             min_height="100vh",
             background=_canvas_bg(),
-            padding="1.5rem",
-            overflow_x="hidden",
+            padding=rx.breakpoints(initial="0.75rem", sm="1.5rem"),
+            min_width="0",
         ),
         width="100%",
         spacing="0",
         align="start",
+        class_name="admin-workspace",
     )
+
+
+def admin_page() -> rx.Component:
+    return rx.cond(AuthState.current_role == "admin", _admin_workspace(), session_check())

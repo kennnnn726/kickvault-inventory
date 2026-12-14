@@ -1,4 +1,5 @@
-﻿import reflex as rx
+import reflex as rx
+from inventory_app.components.live_status import live_status
 from inventory_app.state.auth_state import AuthState
 from inventory_app.state.cart_state import CartState
 from inventory_app.state.schemas import (
@@ -163,7 +164,12 @@ def _nike_header() -> rx.Component:
                     ),
                     spacing="6",
                     align="center",
-                    display=rx.breakpoints(initial="none", md="flex"),
+                    display=rx.breakpoints(initial="none", lg="flex"),
+                ),
+                rx.select(
+                    SHOE_CATEGORIES, value=CartState.selected_category, size="2",
+                    on_change=CartState.set_selected_category, aria_label="Category",
+                    display=rx.breakpoints(initial="inline-flex", lg="none"),
                 ),
                 rx.hstack(
                     rx.input(
@@ -171,6 +177,7 @@ def _nike_header() -> rx.Component:
                         placeholder="Search",
                         value=CartState.search_query,
                         on_change=CartState.set_search_query,
+                        debounce_timeout=250,
                         size="2",
                         radius="full",
                         variant="soft",
@@ -185,6 +192,7 @@ def _nike_header() -> rx.Component:
                         size="2",
                         cursor="pointer",
                         on_click=CartState.open_orders_modal,
+                        aria_label="My Orders",
                     ),
                     rx.button(
                         rx.icon("shopping-bag", size=17),
@@ -198,6 +206,7 @@ def _nike_header() -> rx.Component:
                         size="2",
                         cursor="pointer",
                         on_click=lambda: CartState.set_bag_open(True),
+                        aria_label="Open bag",
                     ),
                     rx.color_mode.button(size="1", variant="ghost", color_scheme="gray", cursor="pointer"),
                     spacing="2",
@@ -205,10 +214,12 @@ def _nike_header() -> rx.Component:
                 ),
                 justify="between",
                 align="center",
+                wrap="wrap",
+                gap="0.5rem",
                 width="100%",
             ),
             width="100%",
-            padding="0.85rem 2rem",
+            padding=rx.breakpoints(initial="0.65rem 0.75rem", sm="0.85rem 2rem"),
             background=rx.color_mode_cond(light="#FFFFFF", dark="#0B0C0E"),
             border_bottom="1px solid var(--gray-a3)",
         ),
@@ -518,6 +529,7 @@ def _bag_item_row(item: CartItemDTO) -> rx.Component:
                 color_scheme="gray",
                 cursor="pointer",
                 on_click=lambda: CartState.decrement_bag_item(item.cart_key),
+                aria_label="Decrease quantity",
             ),
             rx.text(item.quantity, size="2", weight="bold", min_width="1.5rem", text_align="center", font_family="'JetBrains Mono', monospace"),
             rx.icon_button(
@@ -528,6 +540,7 @@ def _bag_item_row(item: CartItemDTO) -> rx.Component:
                 cursor="pointer",
                 disabled=item.quantity >= item.available_stock,
                 on_click=lambda: CartState.increment_bag_item(item.cart_key),
+                aria_label="Increase quantity",
             ),
             rx.icon_button(
                 rx.icon("trash-2", size=12),
@@ -675,7 +688,7 @@ def _orders_modal() -> rx.Component:
                 rx.dialog.title("My Orders"),
                 rx.hstack(
                     rx.box(width="6px", height="6px", border_radius="999px", background="var(--green-9)"),
-                    rx.text("Live · 2.5s", size="1", color="var(--gray-10)"),
+                    rx.text(rx.cond(CartState.sync_error == "", "Live", "Reconnecting"), size="1", color="var(--gray-10"),
                     spacing="2",
                     align="center",
                 ),
@@ -812,6 +825,7 @@ def storefront_page() -> rx.Component:
         _orders_modal(),
         rx.box(
             rx.vstack(
+                live_status(),
                 rx.cond(
                     CartState.last_order_confirmation != "",
                     rx.callout(
@@ -831,10 +845,11 @@ def storefront_page() -> rx.Component:
                 width="100%",
             ),
             width="100%",
-            padding="2rem",
+            padding=rx.breakpoints(initial="1rem 0.75rem", sm="2rem"),
         ),
         width="100%",
         min_height="100vh",
+        overflow_wrap="anywhere",
         background=_page_bg(),
         spacing="0",
     )
