@@ -1,3 +1,5 @@
+.web
+.states
 # Environment and secrets
 .env
 
@@ -18,3 +20,8 @@ assets/external/
 
 # Locally uploaded product photos
 /uploaded_files/
+
+venv/
+.web/
+.env
+__pycache__/

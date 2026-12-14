@@ -1,11 +1,4 @@
-.git
-.venv
-venv
-.env
-.env.*
+﻿venv
 .web
-.states
-.pytest_cache
-**/__pycache__
-frontend.zip
-backend.zip
+__pycache__
+.env
