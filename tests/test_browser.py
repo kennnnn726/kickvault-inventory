@@ -186,6 +186,9 @@ def test_live_inventory_checkout_and_responsive_layout(accounts):
             expect(shopper.get_by_role("combobox", name="Category")).to_have_count(0)
             assert_fits(shopper)
             if width <= 430:
+                expect(shopper.get_by_text("KICKVAULT", exact=True)).to_have_css(
+                    "white-space", "nowrap"
+                )
                 dashboard_grid = admin.locator(".kv-dashboard-kpis")
                 expect(dashboard_grid).to_be_visible()
                 assert dashboard_grid.evaluate(

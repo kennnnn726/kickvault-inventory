@@ -290,9 +290,11 @@ def _dashboard_view() -> rx.Component:
                             size="3",
                             weight="bold",
                             font_family="'JetBrains Mono', monospace",
+                            white_space="nowrap",
                         ),
                         justify="between",
                         align="center",
+                        flex_wrap="wrap",
                         width="100%",
                     ),
                     rx.cond(
